@@ -4,7 +4,7 @@
 
 ## 使用
 
-从本仓库的 [Releases](https://github.com/finalpi/kdeconnect-kde/releases) 下载 `kdeconnect-26.08.2-native.2-windows-x64.exe`，覆盖安装到原 KDE Connect 目录。安装过程会短暂关闭 KDE Connect，保留原有配对和配置；完成后从原开始菜单快捷方式启动。
+从本仓库的 [Releases](https://github.com/finalpi/kdeconnect-kde/releases) 下载 `kdeconnect-26.12.0-native.1-windows-x64.exe`，覆盖安装到原 KDE Connect 目录。安装过程会短暂关闭 KDE Connect，保留原有配对和配置；完成后从原开始菜单快捷方式启动。
 
 手机使用 [KDE Connect LSPosed 1.37.2-lsposed.4 或更新版本](https://github.com/finalpi/kdeconnect-android-lsposed/releases)，开启“自动同步新截图”。手机截屏后，图片会进入配对且在线电脑的图像剪贴板，可直接粘贴。目标范围沿用剪贴板同步，不需要另选电脑。
 
@@ -14,11 +14,11 @@
 
 ## 构建来源
 
-基线为 KDE Connect `v26.08.2`。当前 Windows 安装包采用**增量构建**：重新编译本 fork 的剪贴板组件，其余客户端程序、Qt 与 KDE Frameworks 使用固定 SHA-256 的官方 26.08.2 安装包。不是全量重新编译全部客户端和依赖。官方基础安装包验证发布者签名，修改后的组件和外层安装包没有商业代码签名。
+基线为 KDE Connect `v26.12.0`。当前 Windows 安装包采用**增量构建**：重新编译本 fork 的剪贴板组件，其余客户端程序、Qt 与 KDE Frameworks 使用固定 SHA-256 的官方 26.12.0 安装包。不是全量重新编译全部客户端和依赖。官方基础安装包验证发布者签名，修改后的组件和外层安装包没有商业代码签名。
 
 安装包包含完整官方客户端和编译后的修改，离线即可安装，不要求电脑预装 KDE Connect。基础安装器保留原有卸载、右键发送、防火墙等集成。安装时会核对核心库和组件哈希，防止 ABI 混用。完整构建来源记录在安装目录的 `fork-build.json` 中。
 
-当前匹配 Qt `6.11.1`、KDE Frameworks `6.30.0`、MSVC 2022 x64。上游 26.08.2 安装包内部将客户端版本标为 26.08.1；本 fork 的安装条目单独标为 `26.08.2-native.2`，不修改上游可执行文件的签名或版本资源。
+当前匹配 Qt `6.12.1`、KDE Frameworks `6.33.0`、MSVC x64（v14x ABI）。本 fork 的安装条目单独标为 `26.12.0-native.1`，不修改上游可执行文件的签名或版本资源。
 
 ## 本地复现
 

@@ -32,6 +32,7 @@ public:
     DevicePrivate(const DeviceInfo &deviceInfo, PairingHandler *pairingHandler)
         : m_deviceInfo(deviceInfo)
         , m_pairingHandler(pairingHandler)
+        , m_lastNotifiedPairState(pairingHandler->pairState())
         , m_supportedPlugins(PluginLoader::instance()->pluginsForCapabilities(deviceInfo.incomingCapabilities, deviceInfo.outgoingCapabilities))
     {
     }
@@ -43,13 +44,14 @@ public:
     }
 
     DeviceInfo m_deviceInfo;
+    PairingHandler *m_pairingHandler;
+    PairState m_lastNotifiedPairState;
 
     QVector<DeviceLink *> m_deviceLinks;
     QHash<QString, KdeConnectPlugin *> m_plugins;
 
     QMultiMap<QString, KdeConnectPlugin *> m_pluginsByIncomingCapability;
     QSet<QString> m_supportedPlugins;
-    PairingHandler *m_pairingHandler;
 };
 
 Device::Device(QObject *parent, const QString &id)
@@ -77,8 +79,6 @@ void Device::init()
 {
     QDBusConnection::sessionBus().registerObject(dbusPath(), this, QDBusConnection::ExportScriptableContents | QDBusConnection::ExportAdaptors);
 
-    connect(this, &Device::reachableChanged, this, &Device::statusIconNameChanged);
-    connect(this, &Device::pairStateChanged, this, &Device::statusIconNameChanged);
     connect(this, &Device::typeChanged, this, &Device::statusIconNameChanged);
 
     connect(d->m_pairingHandler, &PairingHandler::incomingPairRequest, this, &Device::pairingHandler_incomingPairRequest);
@@ -89,6 +89,9 @@ void Device::init()
 
 Device::~Device()
 {
+    for (DeviceLink *link : std::as_const(d->m_deviceLinks)) {
+        disconnect(link, &QObject::destroyed, this, &Device::linkDestroyed);
+    }
     delete d;
 }
 
@@ -140,6 +143,11 @@ QStringList Device::supportedPlugins() const
     return QList(d->m_supportedPlugins.cbegin(), d->m_supportedPlugins.cend());
 }
 
+QSet<QString> Device::incomingCapabilities() const
+{
+    return d->m_deviceInfo.incomingCapabilities;
+}
+
 bool Device::hasPlugin(const QString &name) const
 {
     return d->m_plugins.contains(name);
@@ -174,6 +182,9 @@ void Device::reloadPlugins()
                     plugin = loader->instantiatePluginForDevice(pluginName, this);
                 }
                 Q_ASSERT(plugin);
+                if (!plugin) {
+                    continue;
+                }
 
                 for (const QString &interface : incomingCapabilities) {
                     newPluginsByIncomingCapability.insert(interface, plugin);
@@ -219,7 +230,7 @@ void Device::requestPairing()
 {
     qCDebug(KDECONNECT_CORE) << "Request pairing";
     d->m_pairingHandler->requestPairing();
-    Q_EMIT pairStateChanged(pairStateAsInt());
+    notifyPairStateChanged();
 }
 
 void Device::unpair()
@@ -240,10 +251,20 @@ void Device::cancelPairing()
     d->m_pairingHandler->cancelPairing();
 }
 
+void Device::notifyPairStateChanged()
+{
+    const PairState state = pairState();
+    if (state == d->m_lastNotifiedPairState) {
+        return;
+    }
+    d->m_lastNotifiedPairState = state;
+    Q_EMIT pairStateChanged((int)state);
+}
+
 void Device::pairingHandler_incomingPairRequest()
 {
     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::RequestedByPeer);
-    Q_EMIT pairStateChanged(pairStateAsInt());
+    notifyPairStateChanged();
 }
 
 void Device::pairingHandler_pairingSuccessful()
@@ -251,7 +272,7 @@ void Device::pairingHandler_pairingSuccessful()
     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::Paired);
     KdeConnectConfig::instance().addTrustedDevice(d->m_deviceInfo);
     reloadPlugins(); // Will load/unload plugins
-    Q_EMIT pairStateChanged(pairStateAsInt());
+    notifyPairStateChanged();
 }
 
 void Device::pairingHandler_pairingFailed(const QString &errorMessage)
@@ -259,7 +280,7 @@ void Device::pairingHandler_pairingFailed(const QString &errorMessage)
     Q_ASSERT(d->m_pairingHandler->pairState() == PairState::NotPaired);
     qCWarning(KDECONNECT_CORE) << "Device pairing error" << errorMessage;
     Q_EMIT pairingFailed(errorMessage);
-    Q_EMIT pairStateChanged(pairStateAsInt());
+    notifyPairStateChanged();
 }
 
 void Device::pairingHandler_unpaired()
@@ -268,7 +289,7 @@ void Device::pairingHandler_unpaired()
     qCDebug(KDECONNECT_CORE) << "Unpaired";
     KdeConnectConfig::instance().removeTrustedDevice(id());
     reloadPlugins(); // Will load/unload plugins
-    Q_EMIT pairStateChanged(pairStateAsInt());
+    notifyPairStateChanged();
 }
 
 void Device::addLink(DeviceLink *link)
@@ -435,14 +456,9 @@ QString Device::iconName() const
     return d->m_deviceInfo.type.icon();
 }
 
-QString Device::statusIconName() const
-{
-    return d->m_deviceInfo.type.iconForStatus(isReachable(), isPaired());
-}
-
 KdeConnectPlugin *Device::plugin(const QString &pluginName) const
 {
-    return d->m_plugins[pluginName];
+    return d->m_plugins.value(pluginName);
 }
 
 void Device::setPluginEnabled(const QString &pluginName, bool enabled)
@@ -502,10 +518,11 @@ QString Device::verificationKey() const
 
 QString Device::pluginIconName(const QString &pluginName)
 {
-    if (hasPlugin(pluginName)) {
-        return d->m_plugins[pluginName]->iconName();
+    KdeConnectPlugin *loadedPlugin = plugin(pluginName);
+    if (loadedPlugin == nullptr) {
+        return QString();
     }
-    return QString();
+    return loadedPlugin->iconName();
 }
 
 #include "moc_device.cpp"
